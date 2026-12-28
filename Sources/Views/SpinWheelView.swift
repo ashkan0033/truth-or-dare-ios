@@ -25,22 +25,47 @@ struct SpinWheelView: View {
     let players: [Player]
     let rotationDegrees: Double
     let isSpinning: Bool
+    var diameter: CGFloat = 276
     let onSpinTap: () -> Void
 
+    @State private var pointerBounce = false
+
     var body: some View {
+        let outerRingSize = diameter + 18
+        let innerWheelSize = diameter
+        let centerSize = max(62, diameter * 0.27)
+        let labelOffset = diameter * 0.305
+        let labelWidth = diameter * 0.30
+
         ZStack {
-            // Outer glow ring
+            // Soft radial glow behind wheel
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            AppTheme.brandAccent.opacity(0.28),
+                            AppTheme.truthSecondary.opacity(0.10),
+                            .clear
+                        ],
+                        center: .center,
+                        startRadius: diameter * 0.35,
+                        endRadius: diameter * 0.62
+                    )
+                )
+                .frame(width: diameter + 52, height: diameter + 52)
+
+            // Outer gradient border ring
             Circle()
                 .stroke(
                     LinearGradient(
-                        colors: [.pink, .orange, .purple, .blue],
+                        colors: [.pink, .orange, .purple, .blue, .pink],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 6
+                    lineWidth: 7
                 )
-                .frame(width: 288, height: 288)
-                .shadow(color: Color.purple.opacity(0.25), radius: 14, y: 6)
+                .frame(width: outerRingSize, height: outerRingSize)
+                .shadow(color: Color.purple.opacity(0.28), radius: 14, y: 6)
 
             // Rotating wheel slices
             ZStack {
@@ -61,20 +86,32 @@ struct SpinWheelView: View {
                             startAngle: .degrees(start),
                             endAngle: .degrees(end)
                         )
-                        .stroke(Color.white.opacity(0.75), lineWidth: 2)
+                        .stroke(Color.white.opacity(0.72), lineWidth: 2)
 
                         Text(shortName(player.name))
                             .font(.system(size: labelFontSize, weight: .bold, design: .rounded))
                             .foregroundColor(.white)
-                            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                            .shadow(color: .black.opacity(0.38), radius: 2, y: 1)
                             .lineLimit(1)
-                            .frame(width: 82)
-                            .offset(x: 84)
+                            .frame(width: labelWidth)
+                            .offset(x: labelOffset)
                             .rotationEffect(.degrees(mid))
                     }
                 }
+
+                // Subtle glossy sheen overlay
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [Color.white.opacity(0.18), .clear],
+                            center: .topLeading,
+                            startRadius: 10,
+                            endRadius: diameter * 0.72
+                        )
+                    )
+                    .allowsHitTesting(false)
             }
-            .frame(width: 274, height: 274)
+            .frame(width: innerWheelSize, height: innerWheelSize)
             .clipShape(Circle())
             .rotationEffect(.degrees(rotationDegrees))
 
@@ -82,12 +119,19 @@ struct SpinWheelView: View {
             VStack {
                 Image(systemName: "arrowtriangle.down.fill")
                     .font(.system(size: 30, weight: .bold))
-                    .foregroundColor(.primary)
-                    .shadow(color: .white.opacity(0.8), radius: 3)
-                    .offset(y: -14)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [AppTheme.brandAccent, .orange],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+                    .rotationEffect(.degrees(pointerBounce ? -9 : 0))
+                    .offset(y: -12)
                 Spacer()
             }
-            .frame(height: 306)
+            .frame(height: outerRingSize + 18)
             .allowsHitTesting(false)
 
             // Center spin button
@@ -95,33 +139,46 @@ struct SpinWheelView: View {
                 ZStack {
                     Circle()
                         .fill(Color(.systemBackground))
-                        .frame(width: 74, height: 74)
-                        .shadow(color: .black.opacity(0.2), radius: 8, y: 3)
+                        .frame(width: centerSize + 10, height: centerSize + 10)
+                        .shadow(color: .black.opacity(0.24), radius: 9, y: 3)
 
                     Circle()
                         .fill(AppTheme.gradient(for: .funny))
-                        .frame(width: 62, height: 62)
+                        .frame(width: centerSize, height: centerSize)
 
-                    VStack(spacing: 1) {
+                    VStack(spacing: 2) {
                         Image(systemName: "arrow.triangle.2.circlepath")
                             .font(.system(size: 16, weight: .bold))
-                        Text(isSpinning ? "..." : "بچرخون")
+                        Text(isSpinning ? "صبر..." : "بچرخون")
                             .font(.system(size: 11, weight: .bold))
                     }
                     .foregroundColor(.white)
                 }
             }
+            .buttonStyle(PartyButtonStyle())
             .disabled(isSpinning || players.count < GameStore.minPlayers)
             .scaleEffect(isSpinning ? 0.94 : 1.0)
             .animation(.easeInOut(duration: 0.2), value: isSpinning)
         }
-        .frame(width: 306, height: 306)
+        .frame(width: outerRingSize + 18, height: outerRingSize + 18)
+        .onChange(of: isSpinning) { spinning in
+            if spinning {
+                withAnimation(.easeInOut(duration: 0.14).repeatCount(14, autoreverses: true)) {
+                    pointerBounce = true
+                }
+            } else {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.65)) {
+                    pointerBounce = false
+                }
+            }
+        }
     }
 
     private var labelFontSize: CGFloat {
-        if players.count >= 10 { return 11 }
-        if players.count >= 7 { return 12 }
-        return 14
+        let base: CGFloat = diameter < 250 ? 11 : 13
+        if players.count >= 10 { return base - 2 }
+        if players.count >= 7 { return base - 1 }
+        return base
     }
 
     private func shortName(_ name: String) -> String {

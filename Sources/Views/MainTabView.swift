@@ -38,6 +38,6 @@ struct MainTabView: View {
                 }
                 .tag(Tab.customCards)
         }
-        .tint(Color(red: 0.96, green: 0.30, blue: 0.44))
+        .tint(AppTheme.brandAccent)
     }
 }

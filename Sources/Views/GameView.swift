@@ -2,63 +2,79 @@ import SwiftUI
 
 struct GameView: View {
     @EnvironmentObject private var store: GameStore
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var wheelRotation: Double = 0
     @State private var isSpinning = false
     @State private var showResetAlert = false
+    @State private var confettiToken: UUID?
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                backgroundGradient
-                    .ignoresSafeArea()
+            GeometryReader { geo in
+                let compact = geo.size.height < 640
+                let wheelSize = min(geo.size.width - 78, compact ? 226 : 276)
 
-                ScrollView {
-                    VStack(spacing: 20) {
-                        categorySelector
+                ZStack {
+                    AppTheme.partyBackground(for: colorScheme)
+                        .ignoresSafeArea()
 
-                        SpinWheelView(
-                            players: store.players,
-                            rotationDegrees: wheelRotation,
-                            isSpinning: isSpinning,
-                            onSpinTap: spinWheel
-                        )
-                        .padding(.top, 4)
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: compact ? 14 : 20) {
+                            categorySelector
 
-                        selectedPlayerCard
+                            SpinWheelView(
+                                players: store.players,
+                                rotationDegrees: wheelRotation,
+                                isSpinning: isSpinning,
+                                diameter: wheelSize,
+                                onSpinTap: spinWheel
+                            )
+                            .padding(.vertical, compact ? 0 : 4)
 
-                        if let notice = store.deckResetNotice {
-                            Text(notice)
-                                .font(.caption.bold())
-                                .foregroundColor(.orange)
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 8)
-                                .background(Color.orange.opacity(0.14))
-                                .clipShape(Capsule())
-                                .transition(.opacity)
+                            selectedPlayerCard
+
+                            if let notice = store.deckResetNotice {
+                                Label(notice, systemImage: "arrow.triangle.2.circlepath")
+                                    .font(.caption.bold())
+                                    .foregroundColor(.orange)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                    .background(Color.orange.opacity(0.16))
+                                    .clipShape(Capsule())
+                                    .transition(.scale.combined(with: .opacity))
+                            }
+
+                            choiceButtons
                         }
-
-                        choiceButtons
+                        .padding(.horizontal)
+                        .padding(.vertical, compact ? 10 : 16)
                     }
-                    .padding()
-                }
 
-                if let card = store.activeCard, let player = store.selectedPlayer {
-                    CardOverlayView(
-                        card: card,
-                        playerName: player.name,
-                        onComplete: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                store.completeActiveCard()
+                    if let card = store.activeCard, let player = store.selectedPlayer {
+                        CardOverlayView(
+                            card: card,
+                            playerName: player.name,
+                            onComplete: {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    store.completeActiveCard()
+                                }
+                                triggerConfetti()
+                            },
+                            onSkip: {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    store.skipActiveCard()
+                                }
                             }
-                        },
-                        onSkip: {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                store.skipActiveCard()
-                            }
-                        }
-                    )
-                    .zIndex(10)
+                        )
+                        .zIndex(10)
+                    }
+
+                    if let token = confettiToken {
+                        ConfettiOverlayView()
+                            .id(token)
+                            .zIndex(20)
+                    }
                 }
             }
             .navigationTitle("جرئت یا حقیقت")
@@ -67,7 +83,9 @@ struct GameView: View {
                     Button {
                         showResetAlert = true
                     } label: {
-                        Image(systemName: "arrow.counterclockwise")
+                        Image(systemName: "arrow.counterclockwise.circle.fill")
+                            .font(.title3)
+                            .foregroundColor(AppTheme.brandAccent)
                     }
                     .accessibilityLabel("شروع دوباره امتیازها")
                 }
@@ -81,17 +99,6 @@ struct GameView: View {
                 Text("امتیاز همه بازیکنان صفر می‌شه ولی اسامی و کارت‌های خودت می‌مونه.")
             }
         }
-    }
-
-    private var backgroundGradient: some View {
-        LinearGradient(
-            colors: [
-                Color(.systemBackground),
-                Color(.secondarySystemBackground)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
     }
 
     private var categorySelector: some View {
@@ -117,15 +124,21 @@ struct GameView: View {
                         .background(
                             isSelected
                             ? AnyShapeStyle(AppTheme.gradient(for: category))
-                            : AnyShapeStyle(Color(.tertiarySystemFill))
+                            : AnyShapeStyle(AppTheme.cardSurface(for: colorScheme))
                         )
                         .foregroundColor(isSelected ? .white : .primary)
                         .clipShape(Capsule())
-                        .shadow(color: isSelected ? Color.black.opacity(0.14) : .clear, radius: 6, y: 3)
+                        .overlay(
+                            Capsule()
+                                .stroke(isSelected ? Color.white.opacity(0.25) : AppTheme.cardBorder(for: colorScheme), lineWidth: 1)
+                        )
+                        .shadow(color: isSelected ? Color.purple.opacity(0.22) : .clear, radius: 6, y: 3)
                     }
+                    .buttonStyle(PartyButtonStyle())
                 }
             }
             .padding(.horizontal, 2)
+            .padding(.vertical, 2)
         }
     }
 
@@ -135,14 +148,15 @@ struct GameView: View {
                 HStack(spacing: 12) {
                     Circle()
                         .fill(AppTheme.playerColor(at: player.colorIndex))
-                        .frame(width: 44, height: 44)
+                        .frame(width: 46, height: 46)
                         .overlay(
                             Text(String(player.name.prefix(1)))
                                 .font(.headline.bold())
                                 .foregroundColor(.white)
                         )
+                        .shadow(color: AppTheme.playerColor(at: player.colorIndex).opacity(0.4), radius: 6, y: 2)
 
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 3) {
                         Text("نوبت \(player.name)")
                             .font(.headline)
                         Text("امتیاز فعلی: \(player.score)")
@@ -152,30 +166,28 @@ struct GameView: View {
 
                     Spacer()
 
-                    Text("حالا انتخاب کن!")
+                    Text("انتخاب کن!")
                         .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(AppTheme.playerColor(at: player.colorIndex).opacity(0.16))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(AppTheme.playerColor(at: player.colorIndex).opacity(0.18))
                         .foregroundColor(AppTheme.playerColor(at: player.colorIndex))
                         .clipShape(Capsule())
                 }
                 .padding()
-                .background(Color(.secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .shadow(color: .black.opacity(0.06), radius: 8, y: 4)
+                .partyCard(cornerRadius: 20)
             } else {
                 HStack(spacing: 10) {
-                    Image(systemName: "hand.tap.fill")
-                        .foregroundColor(.orange)
+                    Image(systemName: "sparkles")
+                        .font(.title3)
+                        .foregroundColor(AppTheme.brandAccent)
                     Text("دکمه «بچرخون» وسط گردونه رو بزن تا نوبت بعدی مشخص بشه!")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding()
-                .background(Color(.secondarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .partyCard(cornerRadius: 20)
             }
         }
     }
@@ -193,19 +205,24 @@ struct GameView: View {
                     Image(systemName: CardType.truth.systemImage)
                         .font(.title2.bold())
                     Text("حقیقت")
-                        .font(.title3.bold())
+                        .font(.title3.weight(.heavy))
                     Text("\(truthsLeft) کارت باقی‌مانده")
-                        .font(.caption2)
-                        .opacity(0.88)
+                        .font(.caption2.bold())
+                        .opacity(0.9)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 18)
+                .padding(.vertical, 20)
                 .background(AppTheme.gradient(for: .truth))
                 .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(Color.white.opacity(0.24), lineWidth: 1)
+                )
                 .opacity(canChoose ? 1.0 : 0.45)
-                .shadow(color: canChoose ? Color.blue.opacity(0.32) : .clear, radius: 10, y: 5)
+                .shadow(color: canChoose ? AppTheme.truthPrimary.opacity(0.38) : .clear, radius: 12, y: 6)
             }
+            .buttonStyle(PartyButtonStyle())
             .disabled(!canChoose)
 
             Button {
@@ -215,20 +232,35 @@ struct GameView: View {
                     Image(systemName: CardType.dare.systemImage)
                         .font(.title2.bold())
                     Text("جرئت")
-                        .font(.title3.bold())
+                        .font(.title3.weight(.heavy))
                     Text("\(daresLeft) کارت باقی‌مانده")
-                        .font(.caption2)
-                        .opacity(0.88)
+                        .font(.caption2.bold())
+                        .opacity(0.9)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 18)
+                .padding(.vertical, 20)
                 .background(AppTheme.gradient(for: .dare))
                 .foregroundColor(.white)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .stroke(Color.white.opacity(0.24), lineWidth: 1)
+                )
                 .opacity(canChoose ? 1.0 : 0.45)
-                .shadow(color: canChoose ? Color.pink.opacity(0.32) : .clear, radius: 10, y: 5)
+                .shadow(color: canChoose ? AppTheme.dareSecondary.opacity(0.38) : .clear, radius: 12, y: 6)
             }
+            .buttonStyle(PartyButtonStyle())
             .disabled(!canChoose)
+        }
+    }
+
+    private func triggerConfetti() {
+        let token = UUID()
+        confettiToken = token
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            if confettiToken == token {
+                confettiToken = nil
+            }
         }
     }
 
@@ -251,14 +283,14 @@ struct GameView: View {
         var delta = normalizedTarget - normalizedCurrent
         if delta < 0 { delta += 360.0 }
 
-        let extraSpins = Double(Int.random(in: 5...7)) * 360.0
+        let extraSpins = Double(Int.random(in: 6...8)) * 360.0
         let finalRotation = wheelRotation + extraSpins + delta
 
-        withAnimation(.timingCurve(0.14, 0.85, 0.22, 1.0, duration: 3.1)) {
+        withAnimation(.timingCurve(0.12, 0.88, 0.18, 1.0, duration: 3.2)) {
             wheelRotation = finalRotation
         }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.15) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.25) {
             isSpinning = false
             if targetIndex < store.players.count {
                 store.selectedPlayerID = store.players[targetIndex].id
